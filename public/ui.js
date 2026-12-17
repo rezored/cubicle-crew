@@ -138,6 +138,7 @@ export class UI {
 
   sendDesktopStats(s) {
     if (!this.bridge) return;
+    this.sendBuddies();
     const waiting = [...this.office.actors.values()].filter((a) => a.vstate === 'waiting').map((a) => (!prefs.private && a.agent.desc) || this.displayName(a.agent));
     const sound = soundOn();
     // състоянията на оркестраторите по ред на идване -> точките в иконата в трея
@@ -146,13 +147,26 @@ export class UI {
     const update = this.update?.newer ? this.update.latest : null; // нова версия -> ред в менюто на трея
     // „само когато трябва“: докато мишката е над прозореца или е отворен панел/магазин/настройка, приложението не го скрива
     const hold = !!document.querySelector('body:hover') || (this.help && !this.help.hidden) || document.body.classList.contains('shopping') || document.body.classList.contains('setting-up') || !!this.whatsNew?.open || !!this.office.focusId;
-    const key = `${s.agents}|${s.subs}|${s.tools}|${waiting.join(',')}|${sound}|${prefs.focus}|${prefs.private}|${leads.join(',')}|${prompt}|${update?.version}|${hold}`;
+    const hover = !!document.querySelector('body:hover'); // „Остров“: само мишката – не държи офиса разгънат, щом е излязла
+    const key = `${s.agents}|${s.subs}|${s.tools}|${waiting.join(',')}|${sound}|${prefs.focus}|${prefs.private}|${leads.join(',')}|${prompt}|${update?.version}|${hold}|${hover}`;
     if (key === this._lastStats) return;
     this._lastStats = key;
     // sound: приложението пуска известието без системния звук, щом страницата свири своя
     const waitingIds = [...this.office.actors.values()].filter((a) => a.vstate === 'waiting').map((a) => this.office.leadOf(a)?.id || a.id);
-    this.bridge.stats({ agents: s.agents - s.subs, subs: s.subs, tools: s.tools, waiting, sound, focus: prefs.focus, private: prefs.private, leads, waitingIds, prompt, update, hold });
+    this.bridge.stats({ agents: s.agents - s.subs, subs: s.subs, tools: s.tools, waiting, sound, focus: prefs.focus, private: prefs.private, leads, waitingIds, prompt, update, hold, hover });
   }
+
+  /** Electron „Агент до прозореца си“: основните сесии (състояние, външен вид, под-агенти) – само при промяна. */
+  sendBuddies() {
+    if (!this.bridge.buddies) return;
+    const list = [...this.office.actors.values()].filter((a) => !a.agent.subagent && a.look).map((a) => ({
+      id: a.id, label: a.agent.label || '', state: a.vstate, look: a.look, subs: this.model.liveChildren(a.agent) }));
+    const key = JSON.stringify(list.map((d) => [d.id, d.label, d.state, d.subs, this._lookKey(d.look)]));
+    if (key === this._lastBuddies) return;
+    this._lastBuddies = key;
+    this.bridge.buddies(list);
+  }
+  _lookKey(look) { return (this._looks ||= new WeakMap()).get(look) ?? (this._looks.set(look, JSON.stringify(look)), this._looks.get(look)); }
 
   setScale(scale, dpr, W, H) {
     this.cssScale = scale / dpr; this.dpr = dpr;
@@ -746,7 +760,7 @@ export class UI {
         if (!t.dataset?.deskrange) return;
         const out = t.closest('label')?.querySelector('output');
         if (out) out.textContent = `${t.value}%`;
-        if (this.desk) this.desk[t.dataset.deskrange] = t.value / 100;
+        if (this.desk) this.desk[t.dataset.deskrange] = t.value / 100; // opacity, buddySize – и двете в %
         this.bridge?.setDesktop?.(t.dataset.deskrange, t.value / 100);
       });
       this.help.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches?.('[data-folderin]')) this.setFolders({ add: e.target.value }); });
@@ -796,7 +810,7 @@ export class UI {
     else if (d.hook != null) this.setHook(t.checked);
     else if (d.lan != null) this.setLan({ enabled: t.checked });
     else if (d.upd != null) fetch('api/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: t.checked }) }).catch(() => {});
-    else if (d.desk) { this.bridge?.setDesktop?.(d.desk, t.checked); if (d.desk === 'strip' && t.checked) this.toggleHelp(false); }
+    else if (d.desk) { this.bridge?.setDesktop?.(d.desk, t.checked); if ((d.desk === 'strip' || d.desk === 'island') && t.checked) this.toggleHelp(false); }
   }
 
   /** WS {type:'update'}: проверката за нова версия (точка на „?“, ред в панела, приложението – в трея). */

@@ -6,6 +6,10 @@ contextBridge.exposeInMainWorld('pixelOffice', {
   stats: (s) => ipcRenderer.send('stats', s),
   preferSize: (sz) => ipcRenderer.send('prefer-size', sz),
   stripSize: (h) => ipcRenderer.send('strip-size', h),        // тънката лента: колко висока е
+  buddies: (list) => ipcRenderer.send('buddies', list),       // основните сесии за човечетата до прозорците им
+  onBuddy: (fn) => ipcRenderer.on('buddy', (_e, d) => fn(d)),   // buddy.html: моята сесия
+  islandSize: (w) => ipcRenderer.send('island-size', w),      // „Остров“: колко широко е хапчето
+  onIsland: (fn) => ipcRenderer.on('island', (_e, open) => fn(!!open)), // „Остров“ се разгъна (true) / сви
   onState: (fn) => ipcRenderer.on('state', (_e, st) => fn(st)),
   shop: (open) => ipcRenderer.send('shop', !!open),             // магазинът/настройките са отворени (фокус, без click-through)
   onOpenShop: (fn) => ipcRenderer.on('open-shop', () => fn()),  // "Магазин" от менюто в трея / ⚙

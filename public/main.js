@@ -14,6 +14,7 @@ import { Morning } from './morning.js';
 import { Setup } from './setup.js';
 import { prefs } from './prefs.js';
 import { Strip } from './strip.js';
+import { Island } from './island.js';
 import { Capture } from './capture.js';
 import { play } from './sound.js';
 import { lanGate } from './lan.js';
@@ -97,6 +98,7 @@ if (!PARAMS.demo) {
 
 // ?wait: сутрешен екран, докато не се появи първият агент (или клик) – после Electron връща нормалния размер
 const strip = PARAMS.strip ? new Strip(model, ui) : null;
+const island = PARAMS.island && !strip ? new Island(model, office, ui) : null;
 // телефонът в изправено положение (и демото в интернет): офисът горе в естествения си размер, под него – списък на сесиите
 const phoneList = (PARAMS.lan || PARAMS.web) && !strip ? new Strip(model, ui, { list: true }) : null;
 const morning = PARAMS.wait && !strip ? new Morning(office, () => { lastSpecKey = ''; window.pixelOffice?.action('wake'); resize(); }) : null;
@@ -212,7 +214,7 @@ function nowDate() {
 const SLEEP_AFTER_MS = 60000;
 let quietSince = 0, slept = false;
 function checkSleep(now) {
-  if (!PARAMS.desktop || PARAMS.demo || strip || morning?.active || slept || !window.pixelOffice?.action) return;
+  if (!PARAMS.desktop || PARAMS.demo || strip || island || morning?.active || slept || !window.pixelOffice?.action) return;
   if (model.agents.size || !shop.root.hidden || setup.open || ui.mouse) { quietSince = 0; return; }
   if (!quietSince) quietSince = now;
   else if (now - quietSince > SLEEP_AFTER_MS) { slept = true; window.pixelOffice.action('sleep'); }
@@ -260,12 +262,13 @@ function frame(now) {
   if (shown) {
     shop.syncCrewPresence(now);
     const date = nowDate();
-    const officeOn = !strip && !morning?.active;
+    const officeOn = !strip && !morning?.active && !island?.min;
     glView?.show(officeOn);
     // ?gl: офисът рисува в буфера на GL (с прозрачност), #c остава скрит отдолу за събитията
     office.gl = officeOn ? glView : null;
     capture.canvas = office.gl ? glView.canvas : canvas;
     if (strip) strip.render(now);
+    else if (island?.min) island.render(now);
     else if (morning?.active) morning.render(now, date, currentWx());
     else {
       const g = office.gl ? glView.bctx : ctx;

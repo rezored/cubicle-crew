@@ -501,6 +501,18 @@
   .set-panel .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 4px; }
   .set-panel .row > b { color: #fff; font-weight: 600; }
   .set-panel .seg { display: flex; }
+  /* ъгълът на прозореца: 2×2 като екрана */
+  .set-panel .corners { display: grid; grid-template-columns: repeat(2, 32px); gap: 4px; flex: none; }
+  .set-panel .corners button { position: relative; width: 32px; height: 22px; padding: 0; border: 2px solid #3a3450; border-radius: 3px; background: #1f1a2c; cursor: pointer; }
+  .set-panel .corners button:hover { border-color: color-mix(in srgb, var(--acc) 60%, #3a3450); }
+  .set-panel .corners button i { position: absolute; width: 9px; height: 6px; background: var(--ui-dim); }
+  .set-panel .corners [data-act$="tl"] i { left: 2px; top: 2px; }
+  .set-panel .corners [data-act$="tr"] i { right: 2px; top: 2px; }
+  .set-panel .corners [data-act$="bl"] i { left: 2px; bottom: 2px; }
+  .set-panel .corners [data-act$="br"] i { right: 2px; bottom: 2px; }
+  .set-panel .corners button.on { border-color: var(--acc); }
+  .set-panel .corners button.on i { background: var(--acc); }
+  .set-panel .opt.sub, .set-panel .row.sub { margin-left: 18px; }
   .set-panel .seg .card { padding: 4px 12px; border-width: 2px; }
   .set-panel .seg .card + .card { margin-left: -2px; }
   /* бутони и линкове */
@@ -629,6 +641,26 @@
   body.lan #hud .tok { pointer-events: none; }
   /* изправен телефон (изгледът за телефон и демото в интернет): списък на сесиите под офиса, без легенда (редовете казват състоянието с думи) */
   #strip.list { display: none; }
+  /* „Остров“ (?island, приложението): свит = само хапчето горе в средата; разгънат = обикновеният офис */
+  #island { display: none; }
+  body.island-min { background: #14101c; overflow: hidden; }
+  body.island-min > :not(#island) { display: none !important; }
+  body.island-min #island { display: flex; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; box-sizing: border-box; align-items: center; justify-content: center; padding: 0 12px;
+    background: #14101c; border-bottom: 2px solid #2c2640; color: var(--ui-text); font-size: 12px; white-space: nowrap; user-select: none; -webkit-app-region: drag; }
+  #island .in { display: inline-flex; align-items: center; gap: 8px; }
+  #island .dots { display: flex; gap: 4px; }
+  #island i { display: block; width: 9px; height: 9px; }
+  #island i.none { background: #3a3450; border-radius: 50%; }
+  #island i[data-state="idle"] { border-radius: 50%; }
+  #island i[data-state="thinking"] { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+  #island i[data-state="reading"] { clip-path: inset(22% 0); }
+  #island i[data-state="running"] { clip-path: polygon(8% 0, 100% 50%, 8% 100%); }
+  #island i[data-state="delegating"] { clip-path: polygon(35% 0, 65% 0, 65% 35%, 100% 35%, 100% 65%, 65% 65%, 65% 100%, 35% 100%, 35% 65%, 0 65%, 0 35%, 35% 35%); }
+  #island i[data-state="waiting"] { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  #island small { color: var(--ui-dim); font-size: 11px; }
+  #island.wait { background: #e04a6b; border-color: #e04a6b; animation: pulse .64s steps(2) infinite; }
+  #island.wait b { color: #fff; font-weight: 600; }
+  #island.wait i { background: #fff !important; }
   body.portrait #strip.list { display: flex; top: calc(var(--office-h, 0px) + 6px); bottom: auto; gap: 4px; padding: 0 8px; background: none; border-top: 0;
     -webkit-app-region: no-drag; }
   body.portrait #strip.list .row { cursor: default; padding: 7px 10px; font-size: 14px; line-height: 18px; grid-template-columns: 11px minmax(0, 1fr) auto; }

@@ -62,6 +62,7 @@ const T_BG = {
   connecting: 'свързване…',
   connected: 'свързан',
   waitingActivity: 'Чакам някой агент да започне работа…',
+  island: { one: (n) => `${n} чака теб`, many: (k) => `${k} агента чакат теб`, hint: 'Посочи – офисът се разгъва' },
   lan: { title: 'Cubicle Crew на телефона', hint: 'PIN-ът е на компютъра: Настройки → Поверителност → Изглед за телефон.', go: 'Влез', wrong: 'Грешен PIN', locked: 'Твърде много опити – опитай пак след минута.', offline: 'Компютърът не отговаря.' },
   wait: { morning: 'Добро утро!', day: 'Добър ден!', evening: 'Добър вечер!', msg: 'Чакам първия агент…', hint: 'Кликни, за да отвориш офиса' },
   reconnecting: 'връзката падна, опитвам пак…',
@@ -144,7 +145,10 @@ const T_BG = {
     sections: { look: 'Изглед', alerts: 'Известия', privacy: 'Поверителност и данни', window: 'Прозорец', share: 'Сподели', help: 'Помощ' },
     data: 'Данните ти', dataHint: 'Всичко стои на този компютър (~/.pixel-office). Навън излизат само времето (ако си избрал град) и проверката за версия (ако е включена).',
     openStats: 'Статистика', openWeather: 'Времето навън', security: 'Какво се чете и записва',
-    place: 'Размер и място', resetSize: 'Нулирай размера', resetPlace: 'Върни над трея', browser: 'Отвори в браузъра',
+    place: 'Размер и място', resetSize: 'Нулирай размера', resetPlace: 'Върни в ъгъла', browser: 'Отвори в браузъра',
+    corner: 'Ъгъл на екрана', cornerHint: 'Къде стои прозорецът. Малкото прозорче и лентата също растат от този ъгъл.',
+    snap: 'Прилепване към ръбовете', snapHint: 'Пуснеш ли прозореца близо до ръб на екрана, прилепва към него; в ъгъл – този ъгъл става по подразбиране.',
+    corners: { tl: 'Горе вляво', tr: 'Горе вдясно', bl: 'Долу вляво', br: 'Долу вдясно' },
     keysTitle: 'Клавиши',
     agentsTitle: 'Други агенти', agentsHint: 'Claude Code, Codex, Gemini CLI, Antigravity и OpenCode се виждат сами. Copilot CLI, Cursor или собствен скрипт влизат през малък локален API.', agentsLink: 'Как да ги включиш (API)',
     keys: [['?', 'тези настройки'], ['B', 'магазинът'], ['L', 'легендата на цветовете'], ['Esc', 'затваря / маха фокуса'], ['Y / N', 'Разреши / Откажи'], ['Ctrl+Alt+P', 'покажи / скрий прозореца'], ['Ctrl+Alt+Y / N', 'разреши / откажи от всеки прозорец']],
@@ -153,6 +157,9 @@ const T_BG = {
     office: 'Офис', officeHint: 'Цялата игра: монети и магазин, любимци, почивки с кафе, конзолка и дартс, ефекти и постижения.',
     focus: 'Фокус', focusHint: 'Тихо табло: без монети, магазин, любимци, ефекти и игри. Остава кой какво прави и кой те чака. Монетите се трупат и тук, само не се виждат.',
     strip: 'Тънка лента вместо офиса', stripHint: 'По един ред на сесия: състояние, какво прави, от колко време. Най-малко място на екрана; клик върху ред – към терминала.',
+    buddySize: 'Размер на човечето', buddyCorner: 'Ъгъл в прозореца',
+    buddies: 'Агентът до прозореца си', buddiesHint: 'Човечето на всяка сесия седи с бюрото си в ъгъл на прозореца, в който работи (терминал, IDE) – долу вдясно, ако не избереш друг. Кликовете минават през него и избледнява под мишката, така че не пречи на прозореца. Само Windows.',
+    island: 'Остров горе в средата', islandHint: 'Малко хапче под горния ръб на екрана с точка за всяка сесия; червено с името, когато някой те чака. Посочиш ли го, се разгъва в офиса. Влачи се наляво-надясно.',
     legend: 'Легенда на цветовете', legendHint: 'Списъкът долу вдясно с имената на състоянията (клавиш L).',
     lamp: 'Лампата и неонът', lampHint: 'Лампата до дивана и неоновият надпис светят. Ключът е под този за осветлението.',
     lights: 'Осветление в офиса', lightsHint: 'Вечер лампите на тавана светят. Има и ключ до вратата – за колегите, които обичат да работят в пещера.',
@@ -455,6 +462,7 @@ const T_EN = {
   connecting: 'connecting…',
   connected: 'connected',
   waitingActivity: 'Waiting for an agent to start working…',
+  island: { one: (n) => `${n} is waiting for you`, many: (k) => `${k} agents are waiting for you`, hint: 'Hover to unfold the office' },
   lan: { title: 'Cubicle Crew on your phone', hint: 'The PIN is on the computer: Settings → Privacy → Phone view.', go: 'Sign in', wrong: 'Wrong PIN', locked: 'Too many tries – try again in a minute.', offline: 'The computer is not answering.' },
   wait: { morning: 'Good morning!', day: 'Good afternoon!', evening: 'Good evening!', msg: 'Waiting for the first agent…', hint: 'Click to open the office' },
   reconnecting: 'connection lost, retrying…',
@@ -535,7 +543,10 @@ const T_EN = {
     sections: { look: 'Look', alerts: 'Alerts', privacy: 'Privacy & data', window: 'Window', share: 'Share', help: 'Help' },
     data: 'Your data', dataHint: 'Everything stays on this computer (~/.pixel-office). Only the weather (if you picked a city) and the update check (if it is on) go out.',
     openStats: 'Stats', openWeather: 'Weather outside', security: 'What is read and written',
-    place: 'Size and place', resetSize: 'Reset size', resetPlace: 'Move back above the tray', browser: 'Open in browser',
+    place: 'Size and place', resetSize: 'Reset size', resetPlace: 'Move back to the corner', browser: 'Open in browser',
+    corner: 'Screen corner', cornerHint: 'Where the window sits. The small window and the strip grow from this corner too.',
+    snap: 'Snap to screen edges', snapHint: 'Drop the window near an edge of the screen and it snaps to it; into a corner and that becomes the default corner.',
+    corners: { tl: 'Top left', tr: 'Top right', bl: 'Bottom left', br: 'Bottom right' },
     keysTitle: 'Keys',
     agentsTitle: 'Other agents', agentsHint: 'Claude Code, Codex, Gemini CLI, Antigravity and OpenCode show up by themselves. Copilot CLI, Cursor or your own script come in through a small local API.', agentsLink: 'How to connect them (API)',
     keys: [['?', 'these settings'], ['B', 'the shop'], ['L', 'the colour legend'], ['Esc', 'close / clear the focus'], ['Y / N', 'Allow / Deny'], ['Ctrl+Alt+P', 'show / hide the window'], ['Ctrl+Alt+Y / N', 'allow / deny from any window']],
@@ -543,6 +554,9 @@ const T_EN = {
     office: 'Office', officeHint: 'The whole game: coins and the shop, pets, coffee breaks, handheld games and darts, effects and achievements.',
     focus: 'Focus', focusHint: 'A quiet status board: no coins, shop, pets, effects or games. You still see who is doing what and who is waiting for you. Coins keep adding up, just hidden.',
     strip: 'Thin strip instead of the office', stripHint: 'One row per session: state, what it is doing, for how long. Takes the least space; click a row to jump to its terminal.',
+    buddySize: 'Character size', buddyCorner: 'Corner of the window',
+    buddies: 'Agent on its own window', buddiesHint: 'Each session\'s character sits at its desk in a corner of the window it works in (terminal, IDE) – bottom right unless you pick another. Clicks go through it and it fades under the mouse, so it never gets in the window\'s way. Windows only.',
+    island: 'Island at the top centre', islandHint: 'A small pill under the top edge of the screen with a dot per session; red with the name when someone waits for you. Hover it and it unfolds into the office. Drag it left or right.',
     legend: 'Colour legend', legendHint: 'The list at the bottom right with the state names (key L).',
     lamp: 'Lamp and neon', lampHint: 'The lamp by the sofa and the neon sign are on. The switch is under the light switch.',
     lights: 'Office lights', lightsHint: 'The ceiling lights come on in the evening. There is also a switch by the door – for colleagues who like working in a cave.',
@@ -923,6 +937,7 @@ export const PARAMS = {
   focus: Q.has('focus'),       // ?focus – режим „Фокус“ (за тестове; иначе се пази в настройките)
   gl: Q.has('gl') ? (Q.get('gl') || 'on') : null, // ?gl – WebGL2 рендер със светлини (опит); ?gl=geo|sun|norm – буферите; без WebGL2 – 2D
   strip: Q.has('strip'),       // ?strip – тънка лента: по един ред на сесия вместо офиса (Electron го слага от менюто)
+  island: Q.has('island') && Q.has('desktop'), // „Остров“ (само приложението): хапче горе, разгъва се в офиса при посочване
   // отворено през адреса в локалната мрежа (изгледът за телефон): само за гледане, винаги без команди и пътища
   lan: !WEB && !/^(localhost|127\.0\.0\.1|\[::1\])$/i.test(globalThis.location?.hostname || 'localhost'),
 };

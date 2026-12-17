@@ -12,8 +12,8 @@ const BREATH_ROW = 19;
 
 const frameAt = (t, ms, n = 2) => Math.floor(t / ms) % n;
 
-/** Поза за седнал герой според състоянието и колко време е в него (lt). */
-function seatedPose(st, lt, t, a) {
+/** Поза за седнал герой според състоянието и колко време е в него (lt). Ползва се и от buddy.js. */
+export function seatedPose(st, lt, t, a) {
   if (lt < 140) return 'sit'; // кратък неутрален кадър = без "скок" между пози
   // дребно движение по случаен таймер (отпива, протяга се, поглежда телефона…) – никои двама не са в синхрон
   if (a.fid && a.fid.kind === st && !(st === 'idle' && lt > 16000)) return a.fid.pose;

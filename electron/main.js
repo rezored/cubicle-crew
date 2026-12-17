@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { drawIcon16 } from './icon-art.js';
 import { canSelfUpdate, download as downloadUpdate, runInstaller } from './updater.js';
+import { Buddies } from './buddy.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const MARGIN = 8;                  // разстояние от ръба на работния плот (над лентата със задачи)
@@ -18,6 +19,9 @@ const HIDE_AFTER_MS = 8000;           // „само когато трябва�
 const SHORTCUT = 'CommandOrControl+Alt+P';
 const COMPACT = { w: 300, h: 170 }; // сутрешното прозорче (DIP), докато няма сесия
 const STRIP_W = 330;                // тънката лента (DIP): широчина; височината я казва страницата
+const ISLAND_H = 26;                // „Остров“: хапчето горе (DIP); широчината я казва страницата
+const SNAP = 24;                    // пуснат на толкова от ръба -> прилепва към него
+const CORNERS = ['tl', 'tr', 'bl', 'br'];
 // цветовете на състоянията (както STATES в public/config.js) – за точките в иконата в трея
 const STATE_RGB = { idle: [107, 107, 128], thinking: [224, 194, 74], typing: [74, 194, 107], reading: [74, 143, 224], running: [224, 122, 74], delegating: [176, 74, 224], waiting: [224, 74, 107] };
 
@@ -41,7 +45,7 @@ let waiting = false; // сутрешен екран: малко прозорче
 
 // ---------------------------------------------------------------- настройки
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
-let settings = { bounds: null, onTop: true, through: false, demo: false, notify: true, lang: null, waitWindow: true, loginInit: false, strip: false, autoHide: false, taskbar: false, opacity: 1, clear: false };
+let settings = { bounds: null, onTop: true, through: false, demo: false, notify: true, lang: null, waitWindow: true, loginInit: false, strip: false, autoHide: false, taskbar: false, opacity: 1, clear: false, corner: null, island: false, islandX: 0.5, buddies: false, buddySize: 1, buddyCorner: 'br', snap: false };
 let programmatic = 0; // setBounds от нас – да не се брои като ръчно преоразмеряване
 function loadSettings() {
   try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { /* първо пускане */ }
@@ -80,13 +84,137 @@ function saveSettings() {
 }
 
 // ---------------------------------------------------------------- позиция
+// ъгълът по подразбиране (настройки → Прозорец): Windows долу вдясно = над часовника/трея; macOS горе вдясно = под менюто
+const corner = () => (CORNERS.includes(settings.corner) ? settings.corner : MAC ? 'tr' : 'br');
+/** w×h в ъгъл c на работния плот wa (на MARGIN от ръбовете). */
+function cornerRect(w, h, c, wa) {
+  w = Math.min(w, wa.width - 2 * MARGIN); h = Math.min(h, wa.height - 2 * MARGIN);
+  return { x: c[1] === 'r' ? wa.x + wa.width - w - MARGIN : wa.x + MARGIN, y: c[0] === 'b' ? wa.y + wa.height - h - MARGIN : wa.y + MARGIN, width: w, height: h };
+}
 function defaultBounds() {
   const d = screen.getPrimaryDisplay();
   const wa = d.workArea, k = d.scaleFactor || 1;
-  const T = target(), w = Math.min(Math.ceil(T.w / k), wa.width - 2 * MARGIN), h = Math.min(Math.ceil(T.h / k), wa.height - 2 * MARGIN);
-  // Windows: долу вдясно = точно над часовника/трея; macOS: горе вдясно = под иконата в лентата с менюто
-  return { x: wa.x + wa.width - w - MARGIN, y: MAC ? wa.y + MARGIN : wa.y + wa.height - h - MARGIN, width: w, height: h };
+  const T = target();
+  return cornerRect(Math.ceil(T.w / k), Math.ceil(T.h / k), corner(), wa);
 }
+/** Котвата: към кой ъгъл на екрана е по-близо центърът на прозореца. Там остава закотвен, когато сменя размера
+ *  (малкото прозорче, лентата, prefer-size…) – иначе всичко растеше от долния десен ъгъл. */
+function anchorOf(b) {
+  const wa = screen.getDisplayMatching(b).workArea;
+  return { r: b.x + b.width / 2 > wa.x + wa.width / 2, b: b.y + b.height / 2 > wa.y + wa.height / 2 };
+}
+/** Правоъгълник w×h със същия котвен ъгъл като ref, вътре в работния плот. */
+function anchored(ref, w, h, a = anchorOf(ref)) {
+  const wa = screen.getDisplayMatching(ref).workArea;
+  w = Math.round(Math.min(w, wa.width - 2 * MARGIN)); h = Math.round(Math.min(h, wa.height - 2 * MARGIN));
+  const x = a.r ? ref.x + ref.width - w : ref.x, y = a.b ? ref.y + ref.height - h : ref.y;
+  return { x: Math.max(wa.x, Math.min(x, wa.x + wa.width - w)), y: Math.max(wa.y, Math.min(y, wa.y + wa.height - h)), width: w, height: h };
+}
+/** Пуснат близо до ръб -> прилепва към него; в ъгъл -> това става ъгълът по подразбиране. Само с отметката (settings.snap). */
+function snapToEdges() {
+  if (!winAlive() || settings.island || !settings.snap) return;
+  const b = win.getBounds(), wa = screen.getDisplayMatching(b).workArea;
+  let { x, y } = b, h = null, v = null;
+  if (Math.abs(b.x - wa.x) < SNAP + MARGIN) { x = wa.x + MARGIN; h = 'l'; }
+  else if (Math.abs(wa.x + wa.width - b.x - b.width) < SNAP + MARGIN) { x = wa.x + wa.width - b.width - MARGIN; h = 'r'; }
+  if (Math.abs(b.y - wa.y) < SNAP + MARGIN) { y = wa.y + MARGIN; v = 't'; }
+  else if (Math.abs(wa.y + wa.height - b.y - b.height) < SNAP + MARGIN) { y = wa.y + wa.height - b.height - MARGIN; v = 'b'; }
+  if (x !== b.x || y !== b.y) { programmatic = Date.now(); win.setPosition(x, y); }
+  if (h && v && settings.corner !== v + h) { settings.corner = v + h; saveSettings(); win.webContents.send('desktop-settings', desktopSettings()); }
+}
+/** Настройки → Прозорец → ъгъл: прозорецът отива там (и малкото прозорче, и лентата; „Остров“ се изключва). */
+function setCorner(c) {
+  if (!CORNERS.includes(c) || !win) return;
+  settings.corner = c;
+  const n = visible(settings.bounds) ? settings.bounds : defaultBounds();
+  settings.bounds = cornerRect(n.width, n.height, c, screen.getDisplayMatching(n).workArea);
+  if (settings.island) { setIsland(false); return; }
+  const b = win.getBounds();
+  programmatic = Date.now();
+  win.setBounds(waiting || settings.strip ? cornerRect(b.width, b.height, c, screen.getDisplayMatching(b).workArea) : settings.bounds);
+  saveSettings();
+  win.webContents.send('desktop-settings', desktopSettings());
+  toggleWindow(true);
+}
+
+// ---------------------------------------------------------------- „Остров“
+// Хапче горе в средата на екрана (точките на сесиите; червено с името, когато някой те чака). Мишката над него
+// за ISLAND_DELAY -> разгъва се надолу в офиса (твоят размер); излезе ли мишката (и няма отворен панел) -> свива се.
+// Хапчето се мести само хоризонтално (settings.islandX = центърът като дял от широчината на екрана).
+const ISLAND_DELAY = 250, ISLAND_LEAVE = 900;
+let islandOpen = false, islandW = 120, islandHover = 0, islandOut = 0, islandHold = 0;
+function islandDisplay() { return (win ? screen.getDisplayMatching(win.getBounds()) : null) || screen.getPrimaryDisplay(); }
+function islandBounds(open) {
+  const d = islandDisplay(), wa = d.workArea, k = d.scaleFactor || 1;
+  const base = settings.baseSize || { w: Math.ceil(TARGET.w / k), h: Math.ceil(TARGET.h / k) };
+  const w = Math.round(Math.min(open ? Math.max(320, base.w) : islandW, wa.width - 2 * MARGIN));
+  const h = Math.round(open ? Math.min(Math.max(190, base.h), wa.height - MARGIN) : ISLAND_H);
+  const cx = wa.x + wa.width * Math.min(1, Math.max(0, Number(settings.islandX) || 0.5));
+  return { x: Math.round(Math.max(wa.x, Math.min(cx - w / 2, wa.x + wa.width - w))), y: wa.y, width: w, height: h };
+}
+function islandSet(open) {
+  if (!winAlive()) return;
+  islandOpen = open; log('island', open ? 'open' : 'min');
+  programmatic = Date.now();
+  if (open) { win.webContents.send('island', true); win.setMinimumSize(320, 190); win.setResizable(true); win.setBounds(islandBounds(true)); }
+  else { win.webContents.send('island', false); win.setResizable(false); win.setMinimumSize(60, 20); win.setBounds(islandBounds(false)); }
+}
+function islandExpand(hold = 0, again = false) {
+  islandHold = Math.max(islandHold, Date.now() + hold); islandOut = 0;
+  if (!islandOpen || again) islandSet(true);
+  if (!win.isVisible()) win.showInactive();
+  win.moveTop();
+}
+function islandTick() {
+  if (!winAlive() || !settings.island || quitting || !win.isVisible()) return;
+  const now = Date.now(), p = screen.getCursorScreenPoint(), b = win.getBounds();
+  const inside = p.x >= b.x && p.y >= b.y && p.x < b.x + b.width && p.y < b.y + b.height;
+  if (!islandOpen) {
+    if (!inside) { islandHover = 0; return; }
+    if (!islandHover) islandHover = now;
+    else if (now - islandHover >= ISLAND_DELAY) { islandHover = 0; islandExpand(); }
+    return;
+  }
+  // отворен магазин/панел/карта или избрана задача -> остава разгънат
+  if (inside || shopOpen || (stats.hold && !stats.hover) || now < islandHold) { islandOut = 0; return; }
+  if (!islandOut) islandOut = now;
+  else if (now - islandOut >= ISLAND_LEAVE) { islandOut = 0; islandSet(false); }
+}
+// местене: остава залепен за горния ръб, помни се хоризонталът
+function islandMoved() {
+  if (!winAlive()) return;
+  const b = win.getBounds(), wa = screen.getDisplayMatching(b).workArea;
+  settings.islandX = Math.min(1, Math.max(0, (b.x + b.width / 2 - wa.x) / wa.width));
+  saveSettings();
+  if (b.y !== wa.y) { programmatic = Date.now(); win.setBounds(islandBounds(islandOpen)); }
+}
+function islandOff() {
+  islandOpen = false;
+  const n = visible(settings.bounds) ? settings.bounds : defaultBounds();
+  programmatic = Date.now();
+  win.setMinimumSize(320, 190); win.setResizable(true); win.setBounds(n);
+}
+function setIsland(on) {
+  if (!win || settings.island === on) return;
+  if (on) {
+    wake();
+    if (!settings.strip) settings.bounds = win.getBounds();
+    settings.strip = false; settings.island = true; settings.autoHide = false;
+    islandOpen = false; islandHold = 0;
+    programmatic = Date.now();
+    win.setResizable(false); win.setMinimumSize(60, 20); win.setBounds(islandBounds(false));
+    if (!win.isVisible()) win.showInactive();
+  } else { settings.island = false; islandOff(); }
+  saveSettings();
+  reloadPage();
+  refreshTray();
+}
+ipcMain.on('island-size', (_e, w) => {
+  w = Math.max(72, Math.min(560, Number(w) | 0));
+  if (!winAlive() || !settings.island || Math.abs(w - islandW) < 2) return;
+  islandW = w;
+  if (!islandOpen) { programmatic = Date.now(); win.setBounds(islandBounds(false)); }
+});
 function visible(b) {
   return b && screen.getAllDisplays().some(({ workArea: a }) => b.x < a.x + a.width - 40 && b.x + b.width > a.x + 40 && b.y >= a.y - 10 && b.y < a.y + a.height - 40);
 }
@@ -110,45 +238,35 @@ const L = {
 if (MAC) { L.bg.login = 'Стартирай при вход'; L.en.login = 'Start at login'; }
 const tr = () => L[lang()];
 function setLang(l) { settings.lang = l; saveSettings(); win?.loadURL(pageUrl()); refreshTray(); }
-function pageUrl() { return `http://localhost:${port}/?desktop${settings.demo ? '&demo' : ''}${settings.clear ? '&clear' : ''}${waiting ? '&wait' : ''}${settings.strip ? '&strip' : ''}&lang=${lang()}`; }
+function pageUrl() { return `http://localhost:${port}/?desktop${settings.demo ? '&demo' : ''}${settings.clear ? '&clear' : ''}${waiting ? '&wait' : ''}${settings.strip ? '&strip' : ''}${settings.island ? '&island' : ''}&lang=${lang()}`; }
 // презареждане винаги с актуалния адрес (reload() би запазил &wait и след събуждане)
 const reloadPage = () => win?.loadURL(pageUrl());
 
-// малкото прозорче: долният му десен ъгъл съвпада с този на нормалния прозорец
-function compactBounds(n) {
-  const wa = screen.getDisplayMatching(n).workArea;
-  const w = Math.min(COMPACT.w, wa.width - 2 * MARGIN), h = Math.min(COMPACT.h, wa.height - 2 * MARGIN);
-  return { x: n.x + n.width - w, y: n.y + n.height - h, width: w, height: h };
-}
+// малкото прозорче: в котвения ъгъл на нормалния прозорец
+const compactBounds = (n) => anchored(n, COMPACT.w, COMPACT.h);
 
 // първата сесия (или клик / меню): нормалният размер, закотвен в долния десен ъгъл на прозорчето (ако е местено – там)
 function wake() {
   if (!waiting || !win) return;
   waiting = false;
-  const c = win.getBounds(), wa = screen.getDisplayMatching(c).workArea;
+  const c = win.getBounds();
   const n = visible(settings.bounds) ? settings.bounds : defaultBounds();
-  const w = Math.min(n.width, wa.width - 2 * MARGIN), h = Math.min(n.height, wa.height - 2 * MARGIN);
-  const x = Math.max(wa.x + MARGIN, Math.min(c.x + c.width, wa.x + wa.width - MARGIN) - w);
-  const y = Math.max(wa.y + MARGIN, Math.min(c.y + c.height, wa.y + wa.height - MARGIN) - h);
   programmatic = Date.now();
   win.setMinimumSize(320, 190);
   win.setResizable(true);
-  win.setBounds({ x, y, width: w, height: h });
+  win.setBounds(anchored(c, n.width, n.height));
   settings.bounds = win.getBounds(); saveSettings();
   win.webContents.send('wake');
   log('wake', JSON.stringify(settings.bounds));
   refreshTray();
 }
 
-// тънка лента вместо офиса: малък прозорец в същия долен десен ъгъл, височината я казва страницата (strip-size)
-function stripBounds(n, h = 60) {
-  const wa = screen.getDisplayMatching(n).workArea;
-  const w = Math.min(STRIP_W, wa.width - 2 * MARGIN), hh = Math.min(Math.max(30, h), wa.height - 2 * MARGIN);
-  return { x: n.x + n.width - w, y: n.y + n.height - hh, width: w, height: hh };
-}
+// тънка лента вместо офиса: малък прозорец в същия котвен ъгъл, височината я казва страницата (strip-size)
+const stripBounds = (n, h = 60) => anchored(n, STRIP_W, Math.max(30, h));
 function setStrip(on, then) {
   if (!win || settings.strip === on) { then?.(); return; }
-  if (on) { if (!waiting) settings.bounds = win.getBounds(); }
+  if (on && settings.island) { settings.island = false; islandOff(); }
+  else if (on && !waiting) settings.bounds = win.getBounds();
   settings.strip = on; saveSettings();
   if (on) wake();
   programmatic = Date.now();
@@ -156,7 +274,7 @@ function setStrip(on, then) {
   else {
     const c = win.getBounds(), n = visible(settings.bounds) ? settings.bounds : defaultBounds();
     win.setMinimumSize(320, 190); win.setResizable(true);
-    win.setBounds({ x: c.x + c.width - n.width, y: c.y + c.height - n.height, width: n.width, height: n.height });
+    win.setBounds(anchored(c, n.width, n.height));
   }
   if (then) win.webContents.once('did-finish-load', then);
   reloadPage();
@@ -165,9 +283,9 @@ function setStrip(on, then) {
 // раздел от менюто (магазин, статистика, време): в лентата няма място – първо обратно към офиса
 function openTab(send) { wake(); setStrip(false, () => { toggleWindow(true); win.focus(); send(); }); }
 
-// никой не работи (страницата брои минута): обратно към малкото прозорче в същия долен десен ъгъл
+// никой не работи (страницата брои минута): обратно към малкото прозорче в същия ъгъл
 function sleep() {
-  if (waiting || !win || !settings.waitWindow || shopOpen || !win.isVisible() || settings.strip) return;
+  if (waiting || !win || !settings.waitWindow || shopOpen || !win.isVisible() || settings.strip || settings.island) return;
   settings.bounds = win.getBounds(); saveSettings();
   waiting = true;
   programmatic = Date.now();
@@ -181,12 +299,14 @@ function sleep() {
 
 function createWindow() {
   const n = visible(settings.bounds) ? settings.bounds : defaultBounds();
-  const b = waiting ? compactBounds(n) : settings.strip ? stripBounds(n) : n;
+  islandOpen = false;
+  const b = settings.island ? islandBounds(false) : waiting ? compactBounds(n) : settings.strip ? stripBounds(n) : n;
+  const small = waiting || settings.strip || settings.island;
   win = new BrowserWindow({
     ...b,
-    minWidth: waiting || settings.strip ? 200 : 320, minHeight: waiting ? 120 : settings.strip ? 30 : 190,
+    minWidth: small ? 60 : 320, minHeight: settings.island ? 20 : waiting ? 120 : settings.strip ? 30 : 190,
     // maximizable: false – двоен клик върху лентата за местене иначе разпъва прозореца на цял екран
-    frame: false, resizable: !waiting && !settings.strip, maximizable: false, fullscreenable: false, skipTaskbar: !settings.taskbar, show: false,
+    frame: false, resizable: !small, maximizable: false, fullscreenable: false, skipTaskbar: !settings.taskbar, show: false,
     alwaysOnTop: settings.onTop, title: 'Cubicle Crew',
     // прозрачен фон: transparent се задава само при създаване – превключването прави прозореца наново (rebuildWindow)
     ...(settings.clear ? { transparent: true, backgroundColor: '#00000000' } : { backgroundColor: '#0e0c14' }),
@@ -200,10 +320,11 @@ function createWindow() {
   win.loadURL(pageUrl());
   win.once('ready-to-show', () => { win.showInactive(); peek(6000); }); // „само когато трябва“: виждаш, че е тръгнало, после се скрива
   // временният размер на магазина не се помни
-  const remember = () => { if (!win.isMinimized() && !waiting && !settings.strip) { settings.bounds = win.getBounds(); saveSettings(); } };
-  win.on('moved', remember);
+  const remember = () => { if (!win.isMinimized() && !waiting && !settings.strip && !settings.island) { settings.bounds = win.getBounds(); saveSettings(); } };
+  // пуснат след местене: прилепва към ръба („Остров“ – обратно горе, мести се само хоризонтално)
+  win.on('moved', () => { if (settings.island) islandMoved(); else { snapToEdges(); remember(); } });
   // ръчно преоразмеряване = нов базов размер (автоматичното само го увеличава временно)
-  win.on('resized', () => { if (Date.now() - programmatic > 600 && !waiting && !settings.strip) { const nb = win.getBounds(); settings.baseSize = { w: nb.width, h: nb.height }; } remember(); });
+  win.on('resized', () => { if (Date.now() - programmatic > 600 && !waiting && !settings.strip && (!settings.island || islandOpen)) { const nb = win.getBounds(); settings.baseSize = { w: nb.width, h: nb.height }; saveSettings(); } remember(); });
   win.on('close', (e) => { if (!quitting) { e.preventDefault(); win.hide(); refreshTray(); } });
   win.webContents.on('did-finish-load', sendState);
   // скрит/минимизиран прозорец -> страницата спира да рисува (backgroundThrottling е изключен)
@@ -217,10 +338,10 @@ function createWindow() {
 // прозорецът наново на същото място (смяна на прозрачния фон)
 function rebuildWindow() {
   const old = win;
-  if (!waiting && !settings.strip) {
-    // прозрачният фон е по-нисък: височината следва стаята, долният десен ъгъл остава на място
+  if (!waiting && !settings.strip && !settings.island) {
+    // прозрачният фон е по-нисък: височината следва стаята, котвеният ъгъл остава на място
     const b = old.getBounds(), h = Math.round(b.width * (settings.clear ? CLEAR_H : TARGET.h) / TARGET.w);
-    settings.bounds = { ...b, y: b.y + b.height - h, height: h };
+    settings.bounds = anchored(b, b.width, h);
     settings.baseSize = { w: b.width, h };
   }
   shopOpen = false; clearSolid = null; // новата страница е без отворен панел (иначе остава „отворен“ завинаги)
@@ -234,11 +355,13 @@ function sendState() { win?.webContents.send('state', { onTop: settings.onTop, t
 
 // ---------------------------------------------------------------- настройки на приложението: едни и същи от трея и от панела „?“
 const CAN_LOGIN = process.platform !== 'linux'; // Electron не поддържа стартиране при вход в Linux
+const CAN_BUDDIES = process.platform === 'win32'; // „Агент до прозореца си“: прозорците се намират с Win32 API
+let buddies = null;
 function desktopSettings() {
   return { onTop: settings.onTop, through: settings.through, notify: settings.notify, strip: settings.strip, waitWindow: settings.waitWindow,
     demo: settings.demo, login: CAN_LOGIN ? loginItem().get() : false, canLogin: CAN_LOGIN, platform: process.platform,
     autoHide: settings.autoHide, taskbar: settings.taskbar, screen: screenShares(), selfUpdate: SELF_UPDATE, upd,
-    opacity: settings.opacity, clear: settings.clear, canClear: process.platform !== 'linux' };
+    opacity: settings.opacity, clear: settings.clear, canClear: process.platform !== 'linux', corner: corner(), island: settings.island, buddies: settings.buddies, canBuddies: CAN_BUDDIES, buddySize: settings.buddySize, buddyCorner: settings.buddyCorner, snap: settings.snap };
 }
 
 // ---------------------------------------------------------------- „Изтегли и инсталирай“ (updater.js): само инсталираното приложение в Windows
@@ -273,9 +396,13 @@ function applyDesktop(key, v) {
   else if (key === 'clear') { settings.clear = v; saveSettings(); rebuildWindow(); return; }
   else if (key === 'taskbar') { settings.taskbar = v; win.setSkipTaskbar(!v); }
   else if (key === 'strip') { setStrip(v); return; }
+  else if (key === 'buddySize') { settings.buddySize = Math.min(2, Math.max(0.5, Number(v) || 1)); buddies?.setLook(settings.buddySize, settings.buddyCorner); saveSettings(); return; }
+  else if (key === 'snap') { settings.snap = v; if (v) snapToEdges(); }
+  else if (key === 'buddies') { settings.buddies = v; buddies?.setEnabled(v && CAN_BUDDIES, lang()); }
+  else if (key === 'island') { setIsland(v); win?.webContents.send('desktop-settings', desktopSettings()); return; }
   else if (key === 'login') { if (CAN_LOGIN) loginItem().set(v); }
   else if (key === 'waitWindow') { settings.waitWindow = v; if (!v) wake(); }
-  else if (key === 'autoHide') { settings.autoHide = v; if (v) peek(HIDE_AFTER_MS); else toggleWindow(true); }
+  else if (key === 'autoHide') { if (v && settings.island) return; settings.autoHide = v; if (v) peek(HIDE_AFTER_MS); else toggleWindow(true); }
   else if (key === 'demo') { settings.demo = v; saveSettings(); win.loadURL(pageUrl()); }
   else return;
   saveSettings();
@@ -284,6 +411,9 @@ function applyDesktop(key, v) {
 }
 
 function toggleWindow(force) {
+  // „Остров“: хапчето е винаги там – иконата в трея / Ctrl+Alt+P / менюто го разгъват
+  if (settings.island && force === false) { if (islandOpen) islandSet(false); return; } // ✕ „скрий“ = свий
+  if (settings.island && win.isVisible()) { islandExpand(force === true ? 15000 : 6000); refreshTray(); return; }
   const show = force ?? !win.isVisible();
   if (show) { win.showInactive(); win.moveTop(); peek(15000); } else { win.hide(); peekUntil = 0; }
   refreshTray();
@@ -295,7 +425,7 @@ function toggleWindow(force) {
 let peekUntil = 0, needAt = 0;
 function peek(ms) { peekUntil = Math.max(peekUntil, Date.now() + ms); }
 function autoHideTick() {
-  if (!winAlive() || !settings.autoHide || quitting) return;
+  if (!winAlive() || !settings.autoHide || settings.island || quitting) return;
   const now = Date.now();
   const asks = stats.waiting.length > 0 || !!stats.prompt;
   if (asks || stats.hold || shopOpen) needAt = now;
@@ -347,16 +477,17 @@ function createTray() {
 function resetSize() {
   wake();
   const b = win.getBounds();
-  const d = screen.getDisplayMatching(b), wa = d.workArea, k = d.scaleFactor || 1;
-  const T = target(), w = Math.min(Math.ceil(T.w / k), wa.width - 2 * MARGIN), h = Math.min(Math.ceil(T.h / k), wa.height - 2 * MARGIN);
-  const right = Math.min(b.x + b.width, wa.x + wa.width - MARGIN), bottom = Math.min(b.y + b.height, wa.y + wa.height - MARGIN);
+  const k = screen.getDisplayMatching(b).scaleFactor || 1;
+  const T = target(), w = Math.ceil(T.w / k), h = Math.ceil(T.h / k);
+  if (settings.island) { settings.baseSize = { w, h }; saveSettings(); islandExpand(8000, true); reloadPage(); return; }
   programmatic = Date.now();
-  win.setBounds({ x: Math.max(wa.x + MARGIN, right - w), y: Math.max(wa.y + MARGIN, bottom - h), width: w, height: h });
-  settings.bounds = win.getBounds(); settings.baseSize = { w, h }; saveSettings();
+  win.setBounds(anchored(b, w, h));
+  settings.bounds = win.getBounds(); settings.baseSize = { w: settings.bounds.width, h: settings.bounds.height }; saveSettings();
   toggleWindow(true);
   reloadPage(); // страницата отново казва колко място иска за мащаб 2
 }
 function resetPlace() {
+  if (settings.island) { setIsland(false); return; }
   wake();
   programmatic = Date.now();
   win.setBounds(defaultBounds());
@@ -376,7 +507,7 @@ function menuTemplate() {
       : { label: t.update(stats.update.version), click: () => shell.openExternal(stats.update.url) }, { type: 'separator' }] : []),
     { label: t.help, click: () => openTab(() => win.webContents.send('open-help')) },
     { type: 'separator' },
-    { label: win?.isVisible() ? t.hide : t.show, accelerator: SHORTCUT, click: () => toggleWindow() },
+    { label: win?.isVisible() && !settings.island ? t.hide : t.show, accelerator: SHORTCUT, click: () => toggleWindow() },
     { label: t.shop, click: () => openTab(() => win.webContents.send('open-shop')) },
     { label: t.stats, click: () => openTab(() => win.webContents.send('open-tab', 'stats')) },
     { label: t.weather, click: () => openTab(() => win.webContents.send('open-weather')) },
@@ -407,6 +538,10 @@ ipcMain.on('action', (_e, act) => {
   else if (act === 'settings') win.webContents.send('open-help'); // ⚙ в лентата: настройките в прозореца
   else if (act === 'reset-size') resetSize();
   else if (act === 'reset-place') resetPlace();
+  else if (act.startsWith('corner:')) setCorner(act.slice(7));
+  else if (act.startsWith('buddy-corner:') && CORNERS.includes(act.slice(13))) {
+    settings.buddyCorner = act.slice(13); buddies?.setLook(settings.buddySize, settings.buddyCorner); saveSettings(); win.webContents.send('desktop-settings', desktopSettings());
+  }
   else if (act === 'browser') shell.openExternal(`http://localhost:${port}/?lang=${lang()}`);
   else if (act === 'wake') wake();
   else if (act === 'sleep') sleep();
@@ -473,29 +608,32 @@ ipcMain.on('strip-size', (_e, h) => {
   const b = win.getBounds(), n = stripBounds(b, Number(h) | 0);
   if (Math.abs(n.height - b.height) < 2) return;
   programmatic = Date.now();
-  win.setBounds({ ...n, x: b.x + b.width - n.width, y: b.y + b.height - n.height });
+  win.setBounds(n);
 });
 
 ipcMain.on('prefer-size', (_e, sz) => {
-  if (!win || shopOpen || waiting || settings.strip) return;
+  if (!win || shopOpen || waiting || settings.strip || settings.island) return;
   const b = win.getBounds();
-  const wa = screen.getDisplayMatching(b).workArea;
   const base = settings.baseSize || { w: b.width, h: b.height };
-  const w = Math.min(Math.max(320, base.w, sz.w | 0), wa.width - 2 * MARGIN), h = Math.min(Math.max(190, base.h, sz.h | 0), wa.height - 2 * MARGIN);
-  if (Math.abs(w - b.width) < 4 && Math.abs(h - b.height) < 4) return;
-  const right = b.x + b.width, bottom = b.y + b.height;
-  const x = Math.max(wa.x + MARGIN, Math.min(right, wa.x + wa.width - MARGIN) - w);
-  const y = Math.max(wa.y + MARGIN, Math.min(bottom, wa.y + wa.height - MARGIN) - h);
+  const n = anchored(b, Math.max(320, base.w, sz.w | 0), Math.max(190, base.h, sz.h | 0));
+  if (Math.abs(n.width - b.width) < 4 && Math.abs(n.height - b.height) < 4) return;
   programmatic = Date.now();
-  win.setBounds({ x, y, width: w, height: h });
+  win.setBounds(n);
   settings.bounds = win.getBounds(); saveSettings();
+});
+
+// офисът: основните сесии -> човечетата до прозорците им (само наши данни към нашите прозорци)
+ipcMain.on('buddies', (_e, list) => {
+  if (!Array.isArray(list)) return;
+  buddies?.update(list.slice(0, 12).filter((d) => d && STATE_RGB[d.state]).map((d) => ({
+    id: String(d.id).slice(0, 80), label: String(d.label || '').slice(0, 60), state: d.state, look: d.look && typeof d.look === 'object' ? d.look : null, subs: Math.max(0, Math.min(99, d.subs | 0)) })));
 });
 
 ipcMain.on('stats', (_e, s) => {
   const before = new Set(stats.waiting);
   stats = { agents: s.agents | 0, subs: s.subs | 0, tools: s.tools | 0, waiting: Array.isArray(s.waiting) ? s.waiting.map(String).slice(0, 20) : [], sound: s.sound !== false, focus: !!s.focus, private: !!s.private,
     leads: Array.isArray(s.leads) ? s.leads.filter((x) => STATE_RGB[x]).slice(0, 4) : [],
-    waitingIds: Array.isArray(s.waitingIds) ? s.waitingIds.map(String).slice(0, 20) : [], prompt: typeof s.prompt === 'string' ? s.prompt.slice(0, 40) : null, hold: !!s.hold,
+    waitingIds: Array.isArray(s.waitingIds) ? s.waitingIds.map(String).slice(0, 20) : [], prompt: typeof s.prompt === 'string' ? s.prompt.slice(0, 40) : null, hold: !!s.hold, hover: !!s.hover,
     // линкът се отваря навън – само към нашите рилийзи
     update: typeof s.update?.url === 'string' && s.update.url.startsWith('https://github.com/rezored/cubicle-crew/releases') ? { version: String(s.update.version).slice(0, 20), url: s.update.url } : null };
   permKeys(stats.prompt);
@@ -519,7 +657,7 @@ ipcMain.on('stats', (_e, s) => {
 app.on('second-instance', () => { wake(); toggleWindow(true); });
 app.on('window-all-closed', () => { /* остава в трея */ });
 let flushWallet = () => {};
-app.on('before-quit', () => { quitting = true; flushWallet(); });
+app.on('before-quit', () => { quitting = true; flushWallet(); buddies?.close(); });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 
 // Разреши / Откажи отвсякъде: Ctrl+Alt+Y / N (Cmd+Alt на Mac) – само докато има чакаща молба,
@@ -548,17 +686,21 @@ app.whenReady().then(async () => {
   migrateLoginItem();
   // при всяко пускане (от Windows, от инсталатора, ръчно): малко прозорче със сутрешна сцена, докато не се появи сесия.
   // Ако вече има сесия, страницата го събужда веднага.
-  waiting = settings.waitWindow !== false && !settings.strip; // лентата и без това е малка
+  waiting = settings.waitWindow !== false && !settings.strip && !settings.island; // лентата и островът и без това са малки
   const server = await import('../server.js');
   const { startServer } = server;
   flushWallet = server.flushWallet; // токените се записват преди изход  // собствен сървър (ако 4317 е зает, напр. от `npm start` – друг свободен порт), за да не зависи от друг процес
   ({ port } = await startServer(Number(process.env.PORT) || 4317, { reuse: false }));
   log('server port', port);
+  buddies = new Buddies({ port, pids: server.sessionPids, log, preload: path.join(__dirname, 'preload.cjs') });
+  buddies.setLook(settings.buddySize, settings.buddyCorner);
+  buddies.setEnabled(settings.buddies && CAN_BUDDIES, lang());
   createWindow();
   createTray();
   log('window', JSON.stringify(win.getBounds()));
   globalShortcut.register(SHORTCUT, () => toggleWindow());
   setInterval(autoHideTick, 1000);
   setInterval(clearTick, 50);
-  screen.on('display-metrics-changed', () => { if (!visible(win.getBounds())) win.setBounds(defaultBounds()); });
+  setInterval(islandTick, 100);
+  screen.on('display-metrics-changed', () => { if (settings.island) win.setBounds(islandBounds(islandOpen)); else if (!visible(win.getBounds())) win.setBounds(defaultBounds()); });
 });

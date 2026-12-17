@@ -163,6 +163,8 @@ Everything is in the **settings panel** inside the window – the `?` button in 
 - **Office** – the whole game: coins and the shop, pets, coffee breaks, handheld games and darts, effects and achievements.
 - **Focus** – a quiet status board: no coins, shop, pets, effects or games. You still see who is doing what and who is waiting for you. Coins keep adding up, just hidden.
 - **Thin strip instead of the office** *(app)* – one row per session: state, what it is doing, for how long. Takes the least space; click a row to jump to its terminal.
+- **Agent on its own window** *(app, Windows)* – each Claude Code session's character sits at its desk in the bottom-right corner of the window it works in (terminal or IDE), in its state colour and pose, with a red '!' when it waits for you. Clicks go through it and it fades under the mouse, so the window works as usual. The window is found from the session's process; in an IDE it sits on the whole IDE window, and a Windows Terminal window with several tabs can't tell which tab is in front.
+- **Island at the top centre** *(app)* – instead of a window in the corner, a small pill under the top edge of the screen with a dot per session (red with the name when someone waits for you). Hover it and it unfolds into the office; move the mouse away and it folds back. Drag it left or right.
 - **Colour legend** – the list at the bottom right with the state names (key `L`).
 - **Office lights** – the ceiling lights come on in the evening. There is also a switch by the door – for colleagues who like working in a cave.
 - **Calm office** – no chats, group cheers or rare events (bird, courier). Pets, coins and "waiting for you" stay.
@@ -188,7 +190,9 @@ Everything is in the **settings panel** inside the window – the `?` button in 
 
 **Window** *(app)*
 - **Show only when needed** – the window stays hidden (the tray icon stays) and comes up by itself, without taking focus, when an agent waits for you or a lead finishes; it hides again 8 s later. Ctrl+Alt+P or the tray icon show it any time.
-- **Reset size** – also the ⤡ button on the title bar: back to the default size, keeping the bottom-right corner where it is.
+- **Screen corner** – top left, top right, bottom left or bottom right. The window, the small morning window and the strip all grow from that corner.
+- **Snap to screen edges** – off by default; drop the window near an edge and it snaps to it (into a corner = that becomes the default corner).
+- **Reset size** – also the ⤡ button on the title bar: back to the default size, keeping its corner where it is.
 - **Always on top** – the window stays above the others, so you see the office while you work.
 - **Window opacity** – a slider from 25 % to 100 %: how much of your work shows through the whole window.
 - **Transparent background (experiment)** – no walls, sky or night tint; the floor fades out at the edges and the room is lower (356×166), so the office sits right on your desktop above the taskbar. Clicks on empty spots go through to the window below. Also the ◐ button on the title bar. Not on Linux.

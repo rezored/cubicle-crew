@@ -789,3 +789,5 @@ if (isMain) {
 
 /** За Electron: запис на портфейла преди изход. */
 export function flushWallet() { wallet.close(); }
+/** Electron („Агент до прозореца си“): сесия -> pid на наш процес. Не се праща към страницата. */
+export function sessionPids() { return new Map(pidOf); }

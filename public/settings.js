@@ -66,6 +66,13 @@ function foldersBox(F, ui, H) {
     `<div class="btns"><a href="https://github.com/rezored/cubicle-crew/blob/main/docs/docker.md" target="_blank" rel="noopener">${H.folderHowto}</a></div>`;
 }
 
+/** Човечето до прозореца: размер (плъзгач, % от 120 px) и ъгъл в прозореца на сесията (2×2 като ъгъла на офиса). */
+function buddyOpts(D, H) {
+  const pct = Math.round((D.buddySize || 1) * 100);
+  return `<label class="opt sub"><span><b>${H.buddySize} <output>${pct}%</output></b></span><input type="range" class="range" min="50" max="200" step="10" value="${pct}" data-deskrange="buddySize"></label>` +
+    `<div class="row sub"><b>${H.buddyCorner}</b><div class="corners">${['tl', 'tr', 'bl', 'br'].map((c) => btn(`data-act="buddy-corner:${c}" class="${(D.buddyCorner || 'br') === c ? 'on' : ''}" title="${H.corners[c]}" aria-label="${H.corners[c]}"`, '<i></i>')).join('')}</div></div>`;
+}
+
 /** Съдържанието на всеки раздел ('' = разделът не се показва тук). ui – за състоянието (легенда, hook, обновления…). */
 function sections(ui) {
   const H = T.help, D = ui.desk, demo = ui.conn === 'demo', U = ui.update;
@@ -73,6 +80,8 @@ function sections(ui) {
   // как изглежда
   out.look = `<div class="cards">${card('mode', 'office', !prefs.focus, H.office, H.officeHint)}${card('mode', 'focus', prefs.focus, H.focus, H.focusHint)}</div>` +
     (D ? sw('id="desk-strip" data-desk="strip"', D.strip, H.strip, H.stripHint) : '') +
+    (D?.island != null ? sw('id="desk-island" data-desk="island"', D.island, H.island, H.islandHint) : '') +
+    (D?.canBuddies ? sw('id="desk-buddies" data-desk="buddies"', D.buddies, H.buddies, H.buddiesHint) + (D.buddies ? buddyOpts(D, H) : '') : '') +
     sw('id="opt-legend" data-legend', !ui.legend.hidden, H.legend, H.legendHint) +
     sw('id="pref-lights" data-pref="lights"', prefs.lights, H.lights, H.lightsHint) +
     sw('id="pref-lamp" data-pref="lamp"', prefs.lamp, H.lamp, H.lampHint) +
@@ -110,7 +119,10 @@ function sections(ui) {
     (!demo ? btn('data-go="stats"', H.openStats) : '') + btn('data-go="weather"', H.openWeather) +
     `<a href="https://github.com/rezored/cubicle-crew/blob/main/docs/security.md" target="_blank" rel="noopener">${H.security}</a></div>`;
   // прозорецът (само в приложението)
-  out.window = D ? `<h4>${H.place}</h4><div class="btns">${btn('data-act="reset-size"', H.resetSize)}${btn('data-act="reset-place"', H.resetPlace)}${btn('data-act="browser"', H.browser)}</div>` +
+  // ъгълът: 2×2 като екрана; избраният свети (D.corner от electron/main.js)
+  const corners = D?.corner ? `<div class="row"><b>${H.corner}</b><div class="corners">${['tl', 'tr', 'bl', 'br'].map((c) => btn(`data-act="corner:${c}" class="${!D.island && D.corner === c ? 'on' : ''}" title="${H.corners[c]}" aria-label="${H.corners[c]}"`, '<i></i>')).join('')}</div></div><small class="dim">${H.cornerHint}</small>` : '';
+  out.window = D ? `<h4>${H.place}</h4>${corners}<div class="btns">${btn('data-act="reset-size"', H.resetSize)}${btn('data-act="reset-place"', H.resetPlace)}${btn('data-act="browser"', H.browser)}</div>` +
+    sw('id="desk-snap" data-desk="snap"', !!D.snap, H.snap, H.snapHint) +
     sw('id="desk-ontop" data-desk="onTop"', D.onTop, H.onTop, H.onTopHint) +
     (D.opacity != null ? `<label class="opt"><span><b>${H.opacity} <output>${Math.round(D.opacity * 100)}%</output></b><small>${H.opacityHint}</small></span>` +
       `<input type="range" class="range" min="25" max="100" step="5" value="${Math.round(D.opacity * 100)}" data-deskrange="opacity"></label>` : '') +
