@@ -316,6 +316,11 @@ const T_BG = {
     updSelf: 'Изтегля се, проверява се и се инсталира върху тази – приложението се рестартира само.', updManual: 'Изтегли инсталатора и го пусни – той обновява старата версия.',
     install: 'Изтегли и инсталирай', download: 'Изтегли', notes: 'Какво има в нея', later: 'По-късно',
     items: {
+      '2.23.0': [
+        ['Агентът до прозореца си', 'Настройки → Изглед (Windows): човечето на всяка сесия сяда с бюрото си в ъгъл на прозореца, в който работи – терминал или IDE. Кликовете минават през него и избледнява под мишката. Размерът и ъгълът се избират.'],
+        ['Остров горе в средата', 'Вместо прозорец в ъгъла – малко хапче под горния ръб на екрана с точка за всяка сесия. Посочиш ли го, се разгъва в офиса.'],
+        ['Избери ъгъла', 'Настройки → Прозорец: в кой ъгъл на екрана стои офисът. Малкото прозорче и лентата растат от него. Прилепването към ръбовете е отделна отметка.'],
+      ],
       '2.22.2': [
         ['Твоя табела', 'Раздел „Декор“ → „Моят офис“: табелата над дъската може да има подзаглавие на втори ред и цветове по избор за името и подзаглавието – с преглед, преди да запазиш. Благодарим на cagansiimsek!'],
       ],
@@ -712,6 +717,11 @@ const T_EN = {
     updSelf: 'It downloads, gets checked and installs over this one – the app restarts by itself.', updManual: 'Download the installer and run it – it updates the old version.',
     install: 'Download and install', download: 'Download', notes: "What's in it", later: 'Later',
     items: {
+      '2.23.0': [
+        ['Agent on its own window', 'Settings → Look (Windows): each session\'s character sits at its desk in a corner of the window it works in – terminal or IDE. Clicks go through it and it fades under the mouse. You pick the size and the corner.'],
+        ['Island at the top centre', 'Instead of a window in the corner – a small pill under the top edge of the screen with a dot per session. Hover it and it unfolds into the office.'],
+        ['Pick the corner', 'Settings → Window: which corner of the screen the office sits in. The small window and the strip grow from it. Snapping to the edges is a separate switch.'],
+      ],
       '2.22.2': [
         ['Your own plaque', 'Decor tab → My office: the plaque above the whiteboard can have a subtitle on a second line and colours of your choice for the name and the subtitle – with a preview before you save. Thanks to cagansiimsek!'],
       ],
